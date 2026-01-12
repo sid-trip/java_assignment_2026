@@ -1,0 +1,142 @@
+This is the most critical part of your preparation. If you can explain why a line of code exists, the teacher will know you built it yourself.
+
+Here is the breakdown of the NexusLAN project, stripped down to exactly what you need to know to pass the viva (oral exam).
+
+The Big Picture (The Architecture)
+
+Before diving into code, memorize this sentence:
+
+"This project uses a Client-Server Architecture communicating over TCP/IP Sockets. We use Multithreading to allow multiple clients to chat simultaneously without blocking the server."
+
+Part 1: Server.java
+
+Role: The "Doorman".
+It does not read messages. It does not write messages. Its only job is to accept new people and assign them a personal "handler."
+
+The Variables
+
+ServerSocket: This is the specific "door" (port 1234) on your computer that allows outside connections.
+
+Function: startServer()
+
+This is the heart of this class.
+
+while (!serverSocket.isClosed()): An infinite loop. The server never sleeps; it always waits for new connections.
+
+serverSocket.accept(): IMPORTANT. This line "blocks." The code actually stops running here and waits until a user connects.
+
+new ClientHandler(socket): Once a user connects, we create a new instance of the logic class just for them.
+
+Thread thread = new Thread(clientHandler);: We turn that logic into a background thread.
+
+Teacher Question: "Why a new thread?"
+
+Answer: "If we didn't use a thread, the server would be stuck talking to the first user and couldn't accept a second user. Threads allow the server to go back to the top of the loop and accept the next person immediately."
+
+Part 2: ClientHandler.java
+
+Role: The "Switchboard Operator".
+For every user (Alice, Bob, Charlie), there is one ClientHandler running in the server's memory.
+
+The Variables
+
+static ArrayList<ClientHandler> clientHandlers: CRITICAL. The static keyword means this list belongs to the class, not the specific object. It is a shared "phonebook" of everyone currently connected. If Alice's thread adds a user, Bob's thread sees it too.
+
+BufferedReader / BufferedWriter: These are wrappers around the socket streams. They make sending text (Strings) easier than sending raw bytes.
+
+Function: ClientHandler(Socket socket) (Constructor)
+
+Connects the Input/Output streams.
+
+bufferedReader.readLine(): Reads the first line sent, which we decided is the Username.
+
+clientHandlers.add(this): Adds this specific connection to the global shared list.
+
+Function: run()
+
+This is what the Thread executes.
+
+while (socket.isConnected()): Keep running as long as the user is online.
+
+bufferedReader.readLine(): Waits for the user to send a chat message.
+
+broadcastMessage(message): When a message arrives, send it to everyone else.
+
+Function: broadcastMessage(String messageToSend)
+
+This loops through the clientHandlers ArrayList.
+
+The Logic: if (!clientHandler.clientUsername.equals(clientUsername))
+
+Why? You don't want to echo your own message back to yourself. You only send it to others.
+
+flush(): Think of data like water in a pipe. Sometimes it gets stuck in the bend (the buffer). flush() forces the water out instantly.
+
+Part 3: Client.java
+
+Role: The "Interface".
+This runs on the user's laptop. It has two jobs: Draw the GUI and Listen for incoming messages.
+
+Function: Client() (Constructor)
+
+new Socket(ipAddress, port): The "handshake". This attempts to connect to the Server. If the IP is wrong, it fails here.
+
+listenForMessages(): Starts the background ear.
+
+Function: sendMessage()
+
+Triggered when you click the "Send" button.
+
+Takes text from the text box.
+
+bufferedWriter.write(...): Pushes the text into the network tube to the server.
+
+chatArea.append(...): Updates your own screen immediately so you see what you typed.
+
+Function: listenForMessages()
+
+Teacher Question: "Why is this a separate thread inside the Client?"
+
+Answer: "The method readLine() halts the program until data arrives. If we ran this on the main GUI thread, the application would freeze. You wouldn't be able to type or click buttons while waiting for a reply. By putting it in a separate thread, the GUI remains responsive."
+
+The "Life of a Message" (Walkthrough)
+
+If the teacher asks, "Trace what happens when I type 'Hello'":
+
+User types "Hello" and hits Enter in Client.java.
+
+Client.java writes "Hello" to the output stream.
+
+ClientHandler.java (on the Server) is waiting at readLine(). It wakes up and catches "Hello".
+
+ClientHandler.java calls broadcastMessage("Hello").
+
+It loops through the ArrayList and finds every other ClientHandler.
+
+It writes "Hello" to all those other streams.
+
+Client.java (on the receiver's laptop) is waiting in the listenForMessages thread. It catches "Hello".
+
+It appends "Hello" to the JTextArea.
+
+Common Viva Questions & Answers
+
+Q: What is the difference between TCP and UDP? Why did you use TCP?
+
+A: TCP (Transmission Control Protocol) guarantees that data arrives in order and without errors. UDP sends data fast but doesn't care if it gets lost. For a chat app, we cannot afford to lose messages or have them arrive out of order, so we used TCP (via Socket).
+
+Q: What is a port?
+
+A: An IP address identifies the computer. A Port identifies the specific application running on that computer. We used port 1234.
+
+Q: How do you handle a user disconnecting (rage quitting)?
+
+A: When a user closes the window, the socket connection breaks. The ClientHandler will throw an IOException when it tries to read/write. We catch this exception in the closeEverything() method, remove them from the ArrayList, and close the socket to prevent memory leaks.
+
+Q: Why did you use BufferedReader and BufferedWriter?
+
+A: Reading byte-by-byte (raw streams) is inefficient. BufferedReader stores a chunk of data in memory (a buffer) and reads it all at once, which improves performance (IO efficiency).
+
+Q: Since you are on Arch Linux, how did you find your IP address?
+
+A: I used the ip addr command (specifically ip -c a) to find my local network IP (usually starting with 192.168...), which I then hardcoded into the Client class.q
